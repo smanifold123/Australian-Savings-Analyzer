@@ -1,3 +1,371 @@
+## v3.10.0 — 17 December 2026
+
+Second live source + FCS/ADI awareness (roadmap items 5 and 12 — the last two open items). No database
+change (DB_VERSION stays 3.3.1); no new dependencies.
+
+### Item 5 — second live source + reconciliation
+- **Fetch Live Rates** now also pulls a **second savings source** (finder.com.au) and cross-checks it
+  against the primary (savings.com.au). The Live Rate Review's Savings tab gains a **"finder"** column
+  and a **"Cross-check"** column that shows **✓ agree** or an amber **⚠ differ X.XX** when the two
+  sources disagree by more than 0.10 pts — so a single page's proximity-parse mistake is easy to catch
+  before applying. Best-effort: comparison sites are JS-heavy, so if finder returns nothing the run
+  continues with no cross-check (the header says so).
+- Engine: `LiveRateResult.Rates2` / `Source2Url` and a new `FetchSavingsSource2()` that reuses the
+  proven `ParseLiveRates` extractor.
+
+### Item 12 — FCS / $250k-per-ADI awareness
+- The Results tab now shows an **amber guarantee-coverage warning** whenever your balance exceeds the
+  **$250,000 FCS guarantee per ADI**: it states that amounts over $250k with one ADI aren't
+  government-guaranteed, and how many **separate ADIs** you'd need (~$250k each) to stay fully covered.
+- It also flags **shared bank licences** among your recommendations — e.g. Commonwealth Bank + Bankwest,
+  or BOQ + ME + Virgin — because splitting a balance between brands on the same ADI licence adds no
+  cover. Groupings are indicative (verify against APRA's ADI list).
+- Engine: new `FcsInfo` module (`FcsCap`, `AdiGroupOf()`), covering the stable shared licences (CBA,
+  Westpac Group, NAB, BOQ, Bendigo & Adelaide); unknown brands are treated as their own ADI.
+
+---
+
+## v3.9.0 — 17 December 2026
+
+Honeymoon-churn optimiser (roadmap item 10) — the last of the three planned v3.7.x features. No database
+change (DB_VERSION stays 3.3.1); no new dependencies.
+
+### Churn optimiser
+- New **"Honeymoon-Churn Optimiser"** button on the Analyse tab opens a dialog that compares three
+  strategies over a chosen horizon (6/12/18/24 months) for a lump-sum balance (prefilled from your
+  profile amount):
+  1. **Honeymoon churn** — rotate through distinct intro ("honeymoon") accounts, highest intro rate
+     first, each used once (new-customer eligibility), for its intro period; any leftover months park in
+     the best no-hoops account.
+  2. **Hold best no-hoops account** for the whole horizon.
+  3. **Hold best ongoing-bonus account** for the whole horizon.
+- Shows the **winner**, the dollar advantage of churning vs the best single account, and the full
+  **rotation schedule** (each block's bank, rate, months, and interest), plus each strategy's total
+  interest, end balance, and annualised effective rate.
+- Respects the current profile's **age and Govt-only / Include-age-specific filters** (same eligibility
+  rule as the recommendations, so e.g. a 46-year-old won't be offered an 18–40 intro account).
+- Engine: new `ChurnOptimiser` module + `ChurnResult` / `ChurnStrategy` / `ChurnBlock` types; lump-sum
+  monthly compounding via the existing `Calc.FutureValue`.
+- **Honest scope:** models a lump sum with monthly compounding; it does **not** model monthly deposits or
+  per-account balance caps, and it assumes you meet each account's monthly conditions and new-customer
+  eligibility. Intro rates revert — the whole point of churning is to move before they do. Verify rates
+  and eligibility with each bank.
+
+---
+
+## v3.8.0 — 17 December 2026
+
+Rate history / trend view (roadmap item 9). No database change (DB_VERSION stays 3.3.1); no new
+dependencies.
+
+### Rate Trends
+- New **"Rate Trends"** button on the Settings tab opens a trend viewer: pick **Market best (Savings)**,
+  **Market best (Term Deposit)**, or **any individual account**, and see its rate plotted across the
+  stored history snapshots as a hand-drawn GDI+ line chart (gold line + points, % gridlines, first/last
+  date labels). No new charting dependency.
+- A summary line reads the direction since the first snapshot (▲/▼/→, change in percentage points) and,
+  for term deposits, adds a **"best time to lock"** hint — rising rates suggest waiting for a higher
+  fixed rate; falling rates suggest locking a term now.
+- Built directly on the existing history store (`rates_history.json` + `CaptureHistory()` from v3.4.0),
+  which already records every account's rate per dated snapshot (last 12 kept). Trends fill in over time
+  as rates are applied on different dates; the chart degrades gracefully with 0 or 1 snapshots.
+- Engine additions: `RatesOverride.AccountTrend()` / `MarketBestTrend()` / `TrendSummary()` and the
+  `TrendSeries` / `TrendPoint` types.
+
+---
+
+## v3.7.0 — 17 December 2026
+
+Scheduled / assisted refresh (roadmap item 6). No database change (DB_VERSION stays 3.3.1); no new
+dependencies.
+
+### RBA-meeting-aware refresh advice
+- The app now knows the **RBA decision calendar** (seeded with the 2027 schedule: 9 Feb, 23 Mar, 4 May,
+  22 Jun, 10 Aug, 21 Sep, 2 Nov, 14 Dec — verify against rba.gov.au). It's hand-maintainable via a new
+  optional `"meetings": ["yyyy-MM-dd", …]` array in the `rba` section of `rates_override.json`.
+- New **"Check for Updates"** button on the Settings tab: shows your rate-data age, the RBA cash rate,
+  the next scheduled RBA decision, and whether a refresh is advised — with a one-click **"Fetch Live
+  Rates now"** straight into the existing review/apply flow.
+- The header **staleness banner now also fires on the RBA signal**: if an RBA decision has occurred
+  since your rates were last set (so the cash rate may have moved), it shows "⚠ RBA met *date* — refresh
+  recommended", not just the >45-day age nudge. The stronger RBA reason takes priority over the age clock.
+- Engine additions: `RbaInfo.MeetingDates` + `NextMeetingDate()` / `MeetingPassedSince()`, and
+  `RatesOverride.RefreshAdvice()` / `RefreshAdviceShort()` / `RefreshAdvised`.
+
+Note: an automatic Windows Scheduled-Task reminder (`schtasks`) was scoped as optional for this item and
+is deferred — the in-app check covers the need, since the advice shows every time you open the app.
+
+---
+
+## v3.6.7 — 17 December 2026
+
+Installer: dropped the dark theme for the stock MUI2 look. **App functionally identical to 3.6.3.**
+
+- The custom navy page theme (`MUI_BGCOLOR`/`MUI_TEXTCOLOR`) kept leaving the finish-page checkboxes
+  dark and unreadable, and MUI2 fights every attempt to recolour those specific controls. Removed the
+  custom theme entirely: the installer now uses standard MUI2 pages — **white background, black text,
+  readable everywhere**, including the two finish-page checkboxes.
+- Kept the branded 24-bit graphics (gold building emblem on navy) on the welcome/finish side panel and
+  the page header, so it still looks on-brand. Removed the now-unused `FinishShow` callback and the
+  `InstallOptions.nsh` include.
+
+---
+
+## v3.6.6 — 17 December 2026
+
+Installer finish-page checkboxes — actually fixed. **App functionally identical to 3.6.3.**
+
+- The 3.6.5 recolour was a no-op: it passed colours as `0xE6EDF8` / `0x0B1D3E`, but NSIS `SetCtlColors`
+  wants **bare hex** (`E6EDF8`, no `0x` prefix) — so nothing changed and the checkboxes stayed dark.
+- Now reads each checkbox's window handle from the InstallOptions INI (`Field 4` = Run, `Field 5` =
+  Show-Readme — confirmed against the MUI2 source) and `SetCtlColors` them to near-white on navy with
+  bare-hex colours. Compiles with zero warnings.
+
+---
+
+## v3.6.5 — 17 December 2026
+
+Installer finish-page readability. **App functionally identical to 3.6.3** (same exe, DB_VERSION 3.3.1).
+
+- The two finish-page checkboxes ("Launch…" and "Open 'Read Me First'") rendered in dark text on the
+  navy page because MUI2's `MUI_TEXTCOLOR` doesn't reach those controls. Added a finish-page `SHOW`
+  callback (`FinishShow`) that reads the checkbox control handles and `SetCtlColors` them to the header
+  text colour (near-white on navy) so they're readable. Required `!include InstallOptions.nsh` and the
+  `INSTALLOPTIONS_READ` macro (the `MUI_INSTALLOPTIONS_*` forms were removed from MUI2).
+
+---
+
+## v3.6.4 — 17 December 2026
+
+Installer appearance. **App is functionally identical to 3.6.3** (same exe, same DB_VERSION 3.3.1);
+only the NSIS installer's graphics changed.
+
+- Replaced the dated, dithered stock NSIS wizard bitmap with **clean, branded 24-bit graphics** that
+  match the app — a gold classical-building emblem on a navy gradient (`installer_assets/welcome.bmp`
+  164×314 and `installer_assets/header.bmp` 150×57). The welcome/finish side panel and the inner-page
+  header now render crisply with no dithering.
+- Root cause of the old look: `installer.nsi` enabled `MUI_HEADERIMAGE` but never defined a bitmap for
+  it, and set no welcome/finish bitmap — so NSIS fell back to its default dithered image. Both are now
+  defined. The bitmaps are compiled into `Setup.exe`, not installed on the target.
+- Note: NSIS wizards are system-DPI-aware (via `ManifestDPIAware` from 3.6.3), not per-monitor-v2, so
+  the one-time installer can still soften if dragged across monitors with different scaling. The app
+  itself is per-monitor-v2 (3.6.3) and stays sharp.
+
+---
+
+## v3.6.3 — 17 December 2026
+
+Display + hand-off polish. No database change (DB_VERSION stays 3.3.1); no new dependencies.
+
+### Crisp rendering across monitors (DPI)
+- The app declared PerMonitor-V2 DPI in the manifest but never called
+  `Application.SetHighDpiMode` — the combination that leaves WinForms "DPI-aware" yet blurry when the
+  window moves to a second monitor with different scaling (and the source of the `WFAC010` build
+  warning). Fixed: `Sub Main` now calls `Application.SetHighDpiMode(PerMonitorV2)` first, and the
+  conflicting DPI entries were removed from `app.manifest` so that call takes effect. Text stays sharp
+  across mixed-DPI monitors, and the build warning is gone.
+- The NSIS installer is now `ManifestDPIAware true`, so the Setup wizard itself renders crisply on
+  high-DPI / multi-monitor setups.
+
+### Readme opens clean (encoding)
+- The installed `README.md` opened with garbled symbols — it was UTF-8 without a BOM, so editors
+  auto-detected it as a CJK codepage. The installer's finish page now opens a new, plain-ASCII
+  **`Read Me First.txt`** (end-user focused: getting started, refreshing rates, data location,
+  uninstall) that renders correctly in any editor. `README.md` also gained a UTF-8 BOM so it's detected
+  correctly if opened directly. Both are shipped by the NSIS installer and the zero-dependency
+  `Install.bat`.
+
+### Confirmed working
+- Live **term-deposit** rates (v3.6.0) verified in the field: Fetch Live Rates populates the
+  Term Deposits tab in the review dialog, and Apply writes them to the override.
+
+---
+
+## v3.6.2 — 17 December 2026
+
+Market Snapshot age fix + turnkey NSIS installer. No database change (DB_VERSION stays 3.3.1);
+no new dependencies.
+
+### Market Snapshot respects your profile (bug fix)
+- The **Best Ongoing Bonus** row in the Market Snapshot was a **hardcoded string** ("Westpac Life
+  18–40 …") — it never read the DB or your age, so it headlined an age-restricted account a 46-year-old
+  can't open. The whole snapshot (ongoing-bonus, no-hoops, and both TD rows) is now **computed live
+  from the database** and **filtered by your profile age** and the Govt-only / Include-age-specific
+  toggles, using the same age rule as the recommendations. It updates the moment you change the age or
+  those filters, and after a live-rate apply. The honeymoon/no-hoops rows still show a saved live
+  market snapshot when you have one.
+- Net effect for an age outside 18–40: the snapshot now shows the best bonus account you can actually
+  open (e.g. ING Maximiser 6.20%) instead of Westpac Life Spend&Save 18–40.
+
+### Real NSIS installer, without hand-installing NSIS
+- New **`make_installer.bat`**: builds `AustralianSavingsAnalyzer_Setup.exe` from `installer.nsi`. It
+  locates `makensis` on PATH or in the standard NSIS folders, and if NSIS isn't present it offers to
+  install it via **`winget install NSIS.NSIS`**, then compiles. Run `build.bat` first, then
+  `make_installer.bat`.
+- `installer.nsi` validated (compiles clean, zero warnings): fixed the Add/Remove "size" to ~158 MB,
+  removed unused section-description macros, version default → 3.6.2.
+- Two hand-off options now: the **NSIS Setup.exe** (machine-wide, Start Menu + Desktop shortcuts, shows
+  in Add/Remove Programs) or the existing zero-dependency **`Install.bat`** (per-user, no admin).
+
+---
+
+## v3.6.1 — 17 December 2026
+
+Data correction — Westpac Life. DB_VERSION → 3.3.1; no new dependencies.
+
+- **Westpac Life (General)** was incorrectly set to **6.20%** with a 1.00% base and no caveats. The
+  true General rate is **5.50% p.a.** (0.10% base + 5.40% standard bonus), all ages, no balance cap,
+  linked Westpac Choice account required. Corrected in both the embedded DB and `rates_override.json`.
+- The **6.20%** figure belongs to a *different* product — **Westpac Life Spend&Save** — which adds a
+  **+0.70%** bonus on the first **$150,000** and requires **ages 18–40**, a linked Westpac Choice
+  account, and **20 Debit Mastercard purchases/month**. The age-tier entry (previously mislabelled
+  "18–29", age-capped at 34, $30k cap) is now **"Life Spend&Save (18–40 yo)"** with MaxAge 40 and the
+  $150k Spend&Save cap, and its rate breakdown corrected (base 0.10% + 6.10% bonus).
+- Effect: for profiles outside 18–40 (and for anyone comparing), Westpac Life now correctly shows
+  **5.50%**, not the age-restricted 6.20%. Source: westpac.com.au, Dec 2026.
+
+**Build tooling:** `build.bat` now uses an **atomic `mkdir` single-instance lock** instead of the old
+check-then-write marker file. The marker had a race: two launches at the same instant both passed the
+`if exist` check before either wrote the marker, so both ran — sharing one log and one `build\` folder,
+and the loser printed a spurious `BUILD FAILED` even though the other instance produced a good exe.
+`mkdir` makes the check-and-create one indivisible step, so a second concurrent (or rapid) launch is
+refused cleanly. Also dropped the stale "v3.2" label from the build log/title. No app code or data
+change — the built exe is identical.
+
+---
+
+## v3.6.0 — 17 December 2026
+
+Live term-deposit rates release — roadmap item 2. No database change (DB_VERSION stays 3.3.0);
+no new dependencies; single-file publish only.
+
+### Live TD rates in the review dialog (item 2)
+- **Fetch Live Rates** now also pulls **term-deposit** rates from `savings.com.au/term-deposits`,
+  in addition to savings rates and the RBA cash rate. The TD fetch is best-effort and never fails
+  the run — if the page is unreachable or the layout changed, savings results still show.
+- The **Live Rate Review** dialog is now **two tabs — Savings and Term Deposits**. The TD tab shows
+  Bank, live rate, a detected term hint (e.g. "12 month"), the current DB 12-month rate, the
+  difference, and the page context for verification.
+- **Apply to Analysis** now writes matched TD rates to the `termDeposits` section of
+  `rates_override.json` (headline rate → the 12-month term, the canonical comparison term used across
+  the app) alongside savings and RBA, then re-overlays onto the in-memory DB with no rebuild.
+- Parser notes: proximity match over the built-in TD bank list, word-boundary bank matching, highest
+  plausible rate in the bank's row, bounded 3.0–6.5%. Suggestions only — nothing auto-applies; you
+  verify against the source before clicking Apply. (Cannot be unit-tested from the build sandbox,
+  which can't reach the site; it mirrors the proven savings parser.)
+
+### Housekeeping
+- `APP_VERSION` → 3.6.0 (title bar + About); vbproj, Install.bat, build.bat and installer.nsi version
+  strings updated to match.
+- Roadmap items 5 (second live source + reconciliation) and 6 (assisted/scheduled RBA-day refresh)
+  remain for a future release.
+
+---
+
+## v3.5.0 — 17 December 2026
+
+Output & scenarios release — roadmap items 7 and 8. No database change (DB_VERSION stays 3.3.0);
+no new dependencies.
+
+### Print / Save as PDF (item 7)
+- New **Print / PDF** button on the Results tab (next to Export to Excel). Opens a branded,
+  paginated print preview of the current analysis: your profile, the top savings accounts and term
+  deposits with projected 12-month interest and end balance, and the disclaimer.
+- To save a PDF, pick **Microsoft Print to PDF** in the print dialog — no third-party library.
+- Implemented with the built-in `System.Drawing.Printing.PrintDocument` + GDI'+' drawing in a new
+  `ReportPrinter` class; multi-page output is handled automatically.
+
+### Compare Profiles side by side (item 8)
+- New **Compare All** button on the Profiles tab opens a comparison grid: for every saved profile it
+  computes the top-ranked account and the projected outcome — savings over 12 months (including
+  monthly deposits), term deposits over the profile's chosen term — showing Profile, Amount, Type,
+  Best account, Rate, Interest and End balance.
+- Uses the existing scoring and `Calc` engine; the canonical `TermDeposit.GetRate(term)` provides the
+  TD rate per term.
+
+### Housekeeping
+- `APP_VERSION` → 3.5.0 (title bar + About); vbproj, Install.bat, build.bat and installer.nsi version
+  strings updated to match.
+- Roadmap items 2, 5, 6 remain for the next release (live-fetch expansion: TD rates in the review
+  dialog, second source + reconciliation, assisted RBA-day refresh).
+
+---
+
+## v3.4.0 — 17 December 2026
+
+Maintainability release implementing roadmap items 1–4, plus a finished installer for
+non-technical hand-off. No database change (DB_VERSION stays 3.3.0).
+
+### Rate-freshness guardrail (item 1)
+- `AccountData.DB_DATE_ISO` added (machine-readable date); `RatesOverride.DaysOld()` / `IsStale`
+  compute data age from the override `updated` date, falling back to the embedded DB date.
+- When rates are older than ~45 days, the header subtitle turns amber and shows
+  "⚠ rates N days old — refresh recommended"; the About panel gains a "Data Age" row.
+
+### Rate Changes view (item 3) + history store (item 9 groundwork)
+- Each time rates are applied, a dated snapshot of every account's rate is appended to
+  `rates_history.json` (beside the exe; last 12 snapshots kept; same-date launches don't duplicate).
+- New **View Rate Changes** button on the Settings tab opens a dialog listing every account whose
+  rate moved since the previous snapshot, largest change first, with ▲/▼ deltas.
+
+### Override hardening (item 4)
+- Override values outside a plausible 0–15% range are now rejected (kept as embedded) and counted.
+- `RatesOverride.OutOfRangeCount` + `Status` surfaced; the About "Rates Override" row notes any
+  ignored values.
+
+### Installer (distribution)
+- **Zero-dependency installer added** (`Install.bat` / `Uninstall.bat`, copied into `build\` by
+  build.bat): per-user install to `%LOCALAPPDATA%\Programs`, Start Menu + Desktop shortcuts,
+  Add/Remove Programs entry, ships `rates_override.json`. Needs **no NSIS and no admin** — uses only
+  built-in Windows tools. This is the recommended hand-off; NSIS is now optional.
+- `installer.nsi` (classic Setup.exe, optional): version is passed from build.bat (`/DAPP_VERSION`),
+  ships `rates_override.json`, welcome text corrected to 40 accounts, and uninstall removes
+  `rates_override.json` / `rates_history.json` / `.config.json`. Only builds when NSIS is installed
+  and you run `build.bat installer`.
+- The build log (`%TEMP%\savings_analyzer_build.log`) is now also copied to `build\build.log` after a
+  successful build, so it's findable next to the exe.
+- README gains a "Giving the app to a non-technical user" section: Setup.exe hand-off, an unsigned
+  **SmartScreen** note (More info → Run anyway; optional signtool step if a cert is obtained later),
+  and a portable no-installer alternative.
+
+### Housekeeping
+- `APP_VERSION` → 3.4.0 (title bar + About); vbproj AssemblyVersion/FileVersion → 3.4.0.
+- No new NuGet dependencies; single-file publish unchanged.
+- Roadmap items 2, 5, 6, 7, 8 remain for the next release.
+
+---
+
+## v3.3.0 — 17 December 2026
+
+### Full market rate refresh (first since the September & November 2026 RBA hikes)
+
+The embedded database and `rates_override.json` are updated to the market as verified
+17 December 2026. This is a full release, not a between-release override patch.
+
+**RBA cash rate → 4.85% p.a.**
+- Hiked in September and on 4 November 2026; **held at 4.85% on 8 December 2026** (unanimous).
+- `RBA_RATE`, the `RbaInfo` defaults, the header ticker, the market snapshot and the AI prompt
+  all now read 4.85%. Next Monetary Policy Board decision: **9 February 2027**.
+
+**Savings accounts (24 leaders updated)**
+- Honeymoon/intro leaders now ~6.50%: ING Savings Booster and Ubank Save (6.50% intro, 4 months),
+  Rabobank HISA (6.40% intro → 4.30% ongoing), Bankwest Easy Saver (6.25%).
+- Best ongoing no-conditions: **5.75%** — AMP GO Save and Judo Bank; Macquarie 5.50% (to $250k).
+- Best ongoing bonus: **6.20%** — Westpac Life (18–40) and IMB Reward Saver (13–29); BOQ Future
+  Saver (14–35) 6.25%; ING Maximiser 5.90%.
+
+**Term deposits (14 providers updated)**
+- Best 12-month: **Suncorp 5.75%** (Gateway + Bank Australia 5.65%).
+- Macquarie leads short terms (3mo 5.25%, 6mo 5.45%); Judo leads long (24/36mo 5.60%, 60mo 5.65%).
+
+**Housekeeping**
+- `DB_VERSION` → 3.3.0, `DB_DATE` → 17 December 2026, `APP_VERSION` → 3.3.0 (title bar + About).
+- Market snapshot panel rows and the "Current Market Rates" table in the README refreshed.
+- No new NuGet dependencies; single-file publish unchanged; `rates_override.json` mirrors the
+  embedded refresh and is copied into `build\` by `build.bat`.
+
+---
+
 ## v3.2.9 — 24 June 2026
 
 ### RBA cash rate: live fetch + runtime override
